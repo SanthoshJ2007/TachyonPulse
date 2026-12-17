@@ -1,5 +1,7 @@
 # TachyonPulse
 
+## 1. Project Introduction
+
 **Python Async and Thread Profiling Dashboard**
 
 TachyonPulse is a Python profiling dashboard designed to help developers inspect sampled execution across threads and asynchronous tasks. Its goal is to turn profiler output into session-based, stack-oriented metrics that make concurrent application behavior easier to investigate.
@@ -8,7 +10,7 @@ The finalized design uses FastAPI, MySQL, SQLAlchemy, Python 3.15's Tachyon samp
 
 > **Project status:** The architecture and requirements are defined. The capabilities described in this README are the target scope; they should not be read as claims that the implementation is already complete. See [Current Repository Status](#10-current-repository-status).
 
-## 1. Problem Statement
+## 2. Problem Statement
 
 Python applications often combine asynchronous tasks with work running across multiple threads. When an application slows down, developers need more than a single duration value: they need to understand which stacks are being sampled, which threads are active, and where asynchronous work can be attributed reliably.
 
@@ -22,7 +24,7 @@ TachyonPulse is intended to address several practical difficulties:
 
 The project is sampling-based. Its measurements are intended to support investigation and comparison, not to represent perfectly exact execution timing or definitive diagnoses.
 
-## 2. Selected Architecture and Technology Stack
+## 3. Selected Architecture and Technology Stack
 
 The architecture separates the API and session-management responsibilities from the profiling process and output interpretation. Profiling runs in a separate subprocess so the profiler execution is isolated from the FastAPI request-handling process.
 
@@ -63,7 +65,7 @@ The diagram describes the intended component boundaries and data flow. It does n
 - **SQLAlchemy and MySQL** provide the persistence layer for session information and processed profiling data.
 - **The dashboard** presents sessions, statuses, and available profiling summaries.
 
-## 3. Core Capabilities
+## 4. Core Capabilities
 
 The following capabilities define the intended product scope. They are requirements, not a statement that each feature is currently available.
 
@@ -77,7 +79,7 @@ The following capabilities define the intended product scope. They are requireme
 8. **Flame-graph-ready data** — organize stack information and sample weights in a form suitable for flame-graph visualization or downstream tooling.
 9. **Profiling dashboard** — display profiling sessions and their statuses, with profiling summaries as the relevant data becomes available.
 
-## 4. High-Level Workflow
+## 5. High-Level Workflow
 
 The intended end-to-end workflow is:
 
@@ -93,7 +95,7 @@ The intended end-to-end workflow is:
 
 The exact process-launch configuration, inter-process communication mechanism, output format, and database schema are implementation decisions and are not specified by this overview.
 
-## 5. Metrics and Interpretation
+## 6. Metrics and Interpretation
 
 TachyonPulse is designed around sampled observations. Every metric should be interpreted with the sampling method and its attribution limits in mind.
 
@@ -113,7 +115,7 @@ TachyonPulse is designed around sampled observations. Every metric should be int
 - **Async attribution has limits.** Task-level metrics should only be shown where the available context supports reliable attribution. Missing attribution is preferable to a misleading assignment.
 - **Blocker detection is diagnostic.** A likely-blocker signal is an indication to investigate, not a definitive diagnosis or proof of causation.
 
-## 6. Data and Session Design
+## 7. Data and Session Design
 
 The logical data model is organized around a profiling session. The precise table names, column definitions, indexes, and migrations will be established during implementation.
 
@@ -140,7 +142,7 @@ Processed observations are associated with the session that produced them. The l
 
 This section describes the intended data responsibilities, not an existing database schema.
 
-## 7. Development Roadmap
+## 8. Development Roadmap
 
 The architecture and core requirements are finalized. The remaining work is to implement and validate the system in stages.
 
@@ -160,7 +162,7 @@ The architecture and core requirements are finalized. The remaining work is to i
 
 Roadmap items should only be marked complete after the corresponding behavior exists and has been validated.
 
-## 8. Quality and Success Criteria
+## 9. Quality and Success Criteria
 
 The project will be evaluated on correctness, reliability, interpretability, and transparency.
 
@@ -176,7 +178,7 @@ The project will be evaluated on correctness, reliability, interpretability, and
 
 No benchmark values or performance claims are published until they have been measured and can be reproduced.
 
-## 9. Current Repository Status
+## 10. Current Repository Status
 
 The architecture and requirements described in this README are finalized at the design level.
 
