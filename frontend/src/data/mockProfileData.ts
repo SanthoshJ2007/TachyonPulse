@@ -1,4 +1,4 @@
-import { ProfilingSession } from '../types/profiler';
+import { ProfilingSession } from '../../types/profiler';
 
 export const mockSessionData: ProfilingSession = {
   pid: 48291,
