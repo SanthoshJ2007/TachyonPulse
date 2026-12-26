@@ -1,6 +1,6 @@
 ﻿import React, { useState } from 'react';
 import { Flame, RotateCcw } from 'lucide-react';
-import { FlameNode } from '../types/profiler';
+import { FlameNode } from '../../types/profiler';
 
 interface FlamegraphViewProps {
   root: FlameNode;
