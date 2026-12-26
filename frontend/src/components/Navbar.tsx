@@ -17,7 +17,7 @@ export function Navbar({ pid, serviceName, onRefresh }: NavbarProps) {
         <div>
           <h1 className="text-lg font-bold tracking-tight">TachyonPulse</h1>
           <p className="text-xs text-slate-400">
-            Zero-Overhead Production Async &amp; Thread Profiler
+            Python Async and Thread Profiling Dashboard
           </p>
         </div>
       </div>
