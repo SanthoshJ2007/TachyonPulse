@@ -1,6 +1,6 @@
 ﻿import React from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { EventLoopBlocker } from '../types/profiler';
+import { EventLoopBlocker } from '../../types/profiler';
 
 interface BlockerTableProps {
   blockers: EventLoopBlocker[];
