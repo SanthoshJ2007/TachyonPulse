@@ -136,7 +136,7 @@ class TachyonRunner:
                         process.wait(),
                         timeout=duration_seconds + self.timeout_grace_seconds,
                     )
-                except asyncio.TimeoutError as exc:
+                except TimeoutError as exc:
                     await self._terminate_process_tree(process)
                     raise ProfilingTimeoutError(
                         f"Tachyon exceeded the {duration_seconds + self.timeout_grace_seconds}s "
@@ -154,14 +154,11 @@ class TachyonRunner:
                 )
 
             try:
-                output = output_path.read_text(encoding="utf-8")
-            except OSError as exc:
+                profile = await asyncio.to_thread(self._parse_output, output_path)
+            except FileNotFoundError as exc:
                 raise ProfilingExecutionError(
                     "Tachyon completed without creating its collapsed-stack output"
                 ) from exc
-
-            try:
-                profile = parse_collapsed_stacks(output)
             except CollapsedStackParseError as exc:
                 raise ProfilingExecutionError(
                     f"Tachyon produced malformed collapsed-stack output: {exc}"
@@ -182,6 +179,12 @@ class TachyonRunner:
             raise
         finally:
             stderr_path.unlink(missing_ok=True)
+
+    @staticmethod
+    def _parse_output(path: Path) -> CollapsedProfile:
+        """Read and parse the profiler artifact outside the FastAPI event loop."""
+
+        return parse_collapsed_stacks(path.read_text(encoding="utf-8"))
 
     @staticmethod
     def _read_stderr_tail(path: Path, max_bytes: int = 4000) -> str:
@@ -207,7 +210,7 @@ class TachyonRunner:
                 pass
             try:
                 await asyncio.wait_for(process.wait(), timeout=3)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass
             # The Tachyon parent can exit before a misbehaving target child.
             # Signal the whole process group again to avoid leaving an orphan.
