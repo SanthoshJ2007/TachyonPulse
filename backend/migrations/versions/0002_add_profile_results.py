@@ -21,7 +21,10 @@ def upgrade() -> None:
     op.add_column("profiling_sessions", sa.Column("duration_seconds", sa.Integer(), nullable=True))
     op.add_column("profiling_sessions", sa.Column("sampling_rate_hz", sa.Integer(), nullable=True))
     op.add_column("profiling_sessions", sa.Column("profiler_pid", sa.Integer(), nullable=True))
-    op.add_column("profiling_sessions", sa.Column("profiler_exit_code", sa.Integer(), nullable=True))
+    op.add_column(
+        "profiling_sessions",
+        sa.Column("profiler_exit_code", sa.Integer(), nullable=True),
+    )
     op.add_column("profiling_sessions", sa.Column("output_path", sa.Text(), nullable=True))
     op.add_column(
         "profiling_sessions",
