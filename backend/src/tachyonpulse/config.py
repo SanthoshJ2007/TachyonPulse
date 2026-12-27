@@ -1,8 +1,9 @@
 """Environment-backed application configuration."""
 
 from functools import lru_cache
+from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +15,9 @@ class Settings(BaseSettings):
     database_url: SecretStr = SecretStr(
         "mysql+pymysql://tachyonpulse:change-me@127.0.0.1:3306/tachyonpulse"
     )
+    profiling_target_root: Path = Path("workloads")
+    profiling_output_root: Path = Path("var/profiles")
+    profiling_timeout_grace_seconds: int = Field(default=15, ge=1, le=120)
 
     model_config = SettingsConfigDict(
         env_file=".env",
