@@ -1,6 +1,5 @@
 """Transactional operations for executing profiling sessions."""
 
-from collections.abc import Callable
 from datetime import UTC, datetime
 from hashlib import sha256
 from uuid import UUID
