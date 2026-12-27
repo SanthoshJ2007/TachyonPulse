@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
 
-from .collapsed import CollapsedProfile, parse_collapsed_stacks
+from .collapsed import CollapsedProfile, CollapsedStackParseError, parse_collapsed_stacks
 
 
 class InvalidProfilingTargetError(ValueError):
@@ -204,7 +204,7 @@ class TachyonRunner:
             try:
                 os.killpg(process.pid, signal.SIGTERM)
             except ProcessLookupError:
-                return
+                pass
             try:
                 await asyncio.wait_for(process.wait(), timeout=3)
             except asyncio.TimeoutError:
