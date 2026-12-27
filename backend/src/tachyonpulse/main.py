@@ -4,7 +4,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from . import __version__
-from .api.routes import health
+from .api.routes import health, sessions
 from .config import get_settings
 
 
@@ -18,6 +18,7 @@ def create_app() -> FastAPI:
         description="Backend API for sampled Python profiling sessions.",
     )
     application.include_router(health.router, prefix="/health", tags=["health"])
+    application.include_router(sessions.router, prefix="/api/v1/sessions", tags=["sessions"])
     return application
 
 
