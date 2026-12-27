@@ -68,7 +68,7 @@ jobs:
       - name: Smoke-test Tachyon CLI and collapsed output
         run: |
           profile_file="${RUNNER_TEMP}/tachyonpulse-collapsed.txt"
-          python -m profiling.sampling run --duration 0.3 --sampling-rate 250 --collapsed --output "$profile_file" tests/fixtures/tachyon_cpu_workload.py
+          python -m profiling.sampling run --duration 1 --sampling-rate 250 --collapsed --output "$profile_file" tests/fixtures/tachyon_cpu_workload.py
           test -s "$profile_file"
           python - "$profile_file" <<'PY'
           import sys
