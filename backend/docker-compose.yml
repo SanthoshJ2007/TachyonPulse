@@ -1,0 +1,23 @@
+services:
+  db:
+    image: mysql:8.4
+    container_name: tachyonpulse-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-root-change-me}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-tachyonpulse}
+      MYSQL_USER: ${MYSQL_USER:-tachyonpulse}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me}
+    ports:
+      - "3306:3306"
+    volumes:
+      - tachyonpulse_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-local-root-change-me}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+volumes:
+  tachyonpulse_mysql_data:
