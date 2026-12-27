@@ -10,7 +10,6 @@ from ..database import get_session_factory
 from ..profiling.runner import TachyonRunner
 from ..services.profiling import ProfilingService
 
-
 SessionFactory = Annotated[sessionmaker[Session], Depends(get_session_factory)]
 
 
