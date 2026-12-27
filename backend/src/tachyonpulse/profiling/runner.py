@@ -3,6 +3,7 @@
 import asyncio
 import os
 import signal
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
@@ -80,7 +81,7 @@ class TachyonRunner:
         """Build an argv list; no shell interpolation or user-provided flags."""
 
         return [
-            os.sys.executable,
+            sys.executable,
             "-m",
             "profiling.sampling",
             "run",
@@ -159,7 +160,12 @@ class TachyonRunner:
                     "Tachyon completed without creating its collapsed-stack output"
                 ) from exc
 
-            profile = parse_collapsed_stacks(output)
+            try:
+                profile = parse_collapsed_stacks(output)
+            except CollapsedStackParseError as exc:
+                raise ProfilingExecutionError(
+                    f"Tachyon produced malformed collapsed-stack output: {exc}"
+                ) from exc
             if profile.is_empty:
                 raise ProfilingExecutionError(
                     "Tachyon produced no stack samples; the workload may have been too short"
@@ -194,25 +200,30 @@ class TachyonRunner:
     async def _terminate_process_tree(process: asyncio.subprocess.Process) -> None:
         """Terminate Tachyon and its target child, escalating to a hard kill."""
 
-        if process.returncode is not None:
+        if os.name == "posix":
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                return
+            try:
+                await asyncio.wait_for(process.wait(), timeout=3)
+            except asyncio.TimeoutError:
+                pass
+            # The Tachyon parent can exit before a misbehaving target child.
+            # Signal the whole process group again to avoid leaving an orphan.
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            if process.returncode is None:
+                await process.wait()
             return
 
-        try:
-            if os.name == "posix":
-                os.killpg(process.pid, signal.SIGTERM)
-            else:
-                process.terminate()
-        except ProcessLookupError:
-            pass
-
+        if process.returncode is not None:
+            return
+        process.terminate()
         try:
             await asyncio.wait_for(process.wait(), timeout=3)
         except asyncio.TimeoutError:
-            try:
-                if os.name == "posix":
-                    os.killpg(process.pid, signal.SIGKILL)
-                else:
-                    process.kill()
-            except ProcessLookupError:
-                pass
+            process.kill()
             await process.wait()
