@@ -58,9 +58,19 @@ def test_build_command_uses_fixed_arguments_without_a_shell(tmp_path: Path) -> N
 
     command = runner.build_command(target, output, 2, 300)
 
-    assert command[1:5] == ["-m", "profiling.sampling", "run"]
-    assert command[5:9] == ["--duration", "2", "--sampling-rate", "300"]
-    assert command[9:11] == ["--collapsed", "--output"]
+    assert command[1:] == [
+        "-m",
+        "profiling.sampling",
+        "run",
+        "--duration",
+        "2",
+        "--sampling-rate",
+        "300",
+        "--collapsed",
+        "--output",
+        str(output),
+        str(target),
+    ]
     assert command[-1] == str(target)
 
 
