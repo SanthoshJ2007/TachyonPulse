@@ -12,11 +12,11 @@ unprofiled workload under documented conditions before performance claims are ma
 
 ## Project status
 
-The current integration work contains a tested frontend prototype, a FastAPI session API, a
-bounded Tachyon runner, a collapsed-stack parser, and persisted per-stack sample aggregates. A
-real CPython 3.15.3 Tachyon capture is exercised both through the API and directly in CI. It is
-**not yet a complete profiling application**: live API-to-dashboard integration, thread metrics,
-async-task attribution, event-loop diagnostics, and overhead benchmarking remain outstanding.
+The current integration work contains a React dashboard connected to the FastAPI session API,
+a bounded Tachyon runner, a collapsed-stack parser, and persisted per-stack sample aggregates.
+The dashboard can create sessions, run a local workload, and display real stack results. It is
+**not yet a complete profiling application**: thread metrics, async-task attribution, event-loop
+diagnostics, durable background jobs, and overhead benchmarking remain outstanding.
 
 See [Implementation status](#implementation-status) for the exact boundary between completed and
 planned work.
@@ -28,11 +28,11 @@ planned work.
 | Backend API | FastAPI | Health, session metadata, bounded profiling run, and stack-result endpoints implemented |
 | Persistence | MySQL 8.4, SQLAlchemy 2.x | Session and stack sample models, repositories/services, and Alembic migrations implemented |
 | Runtime target | CPython 3.15.x | Backend CI runs on CPython 3.15.3 |
-| Sampling profiler | Standard-library `profiling.sampling` (Tachyon) | Real CLI capture smoke-tested on CPython 3.15.3; API runner pending |
+| Sampling profiler | Standard-library `profiling.sampling` (Tachyon) | API-managed bounded CLI capture tested on CPython 3.15.3 |
 | Profiler isolation | Separate Tachyon subprocess | Bounded runner implemented with timeout and process-tree cleanup; no durable worker queue yet |
 | Output processing | Project-owned parser | Collapsed-stack parser implemented, tested, and integrated with API persistence; other formats pending |
-| Frontend | React, TypeScript, Vite, Tailwind CSS | Existing dashboard prototype retained and frontend build/lint validated |
-| Visualization | Flamegraph-oriented view | Prototype component uses demonstration data only |
+| Frontend | React, TypeScript, Vite, Tailwind CSS | Typed API client, session controls, live stack results, build/lint validated |
+| Visualization | Flamegraph-oriented view | Flamegraph and hot-stack table are built from persisted API results |
 
 ### Intended data flow
 
@@ -49,7 +49,7 @@ flowchart TD
     RESULTS --> ORM
 ```
 
-The dotted connections are future work, not working components.
+The diagram shows the currently implemented data path. Thread/async attribution and other planned capture modes are not shown.
 
 ## Sampling and attribution constraints
 
@@ -92,18 +92,19 @@ The backend currently provides:
 A newly created session still has status `created` and contains metadata only. Profiling begins
 only after calling its bounded `/run` endpoint. The run request waits for the capture to finish.
 
-See [backend/README.md](backend/README.md) for local setup, MySQL, migration, API, and test
-instructions.
+See [backend/README.md](backend/README.md) for backend setup, MySQL, migration, API, and test
+instructions. See [frontend/README.md](frontend/README.md) for the Vite proxy and frontend setup.
 
 ## Frontend status
 
-The existing dashboard components (Navbar, MetricCard, FlamegraphView, BlockerTable, and
-ThreadInspector) have been retained. The malformed KPI JSX and TypeScript import errors were
-repaired. The current UI displays an explicit demo-data notice; its numbers and visualizations are
-not live profiler measurements.
+The dashboard now uses a typed API client and displays API connection state, recent profiling
+sessions, session creation, bounded capture controls, persisted profiling results, a sample-based
+flamegraph, and a hot-stack table. It provides loading, empty, and error states.
 
-The frontend API client, loading/error states, and session controls connected to real backend data
-are still outstanding. The current dashboard continues to display labelled prototype data only.
+Only values returned by the API are shown as measurements: sample count, unique stack count,
+sampling rate, and sample-derived time. Thread attribution, async-task attribution, event-loop
+diagnostics, and profiling overhead remain explicitly unavailable. The previous mock KPI and
+thread/blocker data is no longer used by the main dashboard.
 
 ## Metrics: interpretation rules
 
@@ -148,28 +149,29 @@ GitHub Actions is the source of truth for these checks. See the
 | Per-stack sample persistence and aggregation | Implemented and tested |
 | Stack result API | Implemented and tested |
 | Backend Ruff and API/runner tests | Passed in GitHub Actions |
-| Frontend-to-backend API integration | Not implemented |
+| Frontend-to-backend API integration | Implemented with typed API client and local Vite proxy |
 | Durable background job queue and separate stop endpoint | Not implemented |
 | Thread-level aggregation | Not implemented |
 | Async-task attribution and event-loop diagnostics | Not implemented |
 | Other Tachyon output parsers (pstats, Gecko, binary) | Not implemented |
 | Async attribution and event-loop diagnostics | Not implemented |
 | Real workload benchmark and overhead report | Not implemented |
-| End-to-end application demonstration | Not implemented |
+| Dashboard build and lint | Passed in GitHub Actions |
+| Browser-driven local demonstration | Not yet verified on a developer machine |
 
 ## Roadmap
 
-1. Add a frontend API client and truthful loading, empty, error, and unavailable states.
-2. Connect session selection, run controls, stack data, and actual results to the backend.
-3. Add process supervision suitable for longer runs, durable background jobs, and a separate stop
+1. Verify the connected UI and API locally using a real MySQL database and the included workload.
+2. Add process supervision suitable for longer runs, durable background jobs, and a separate stop
    endpoint.
-4. Add thread-level aggregation using a compatible all-thread capture mode.
-5. Investigate async-aware captures separately and add async-task attribution only where reliable.
-6. Add diagnostic event-loop blocker signals only when supported by actual captured evidence.
-7. Extend parsing only for additional documented Tachyon output formats as needed.
-8. Add reproducible async/thread workloads and profiled-versus-unprofiled overhead benchmarks.
-9. Complete clean-environment setup verification and document runtime limitations.
-10. Add screenshots and a demo only after the end-to-end application runs locally.
+3. Add thread-level aggregation using a compatible all-thread capture mode.
+4. Investigate async-aware captures separately and add async-task attribution only where reliable.
+5. Add diagnostic event-loop blocker signals only when supported by actual captured evidence.
+6. Extend parsing only for additional documented Tachyon output formats as needed.
+7. Add reproducible async/thread workloads and profiled-versus-unprofiled overhead benchmarks.
+8. Complete clean-environment setup verification and document runtime limitations.
+9. Add session comparison after comparable capture metadata is available.
+10. Add screenshots and a demo after the end-to-end application runs locally.
 
 Only mark roadmap items complete when their behavior exists and has been validated.
 
