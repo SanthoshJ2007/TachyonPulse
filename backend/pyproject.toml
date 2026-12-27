@@ -20,7 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "httpx>=0.28,<1",
+  "httpx2>=2.18.2,<3",
   "pytest>=8.4,<10",
   "ruff>=0.14,<1",
 ]
