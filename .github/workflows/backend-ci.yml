@@ -65,6 +65,31 @@ jobs:
       - name: Run backend tests
         run: pytest
 
+      - name: Smoke-test Tachyon CLI and collapsed output
+        run: |
+          profile_file="${RUNNER_TEMP}/tachyonpulse-collapsed.txt"
+          python -m profiling.sampling run --duration 0.3 --sampling-rate 250 --collapsed --output "$profile_file" tests/fixtures/tachyon_cpu_workload.py
+          test -s "$profile_file"
+          python - "$profile_file" <<'PY'
+          import sys
+          from pathlib import Path
+
+          from tachyonpulse.profiling.collapsed import parse_collapsed_stacks
+
+          output = Path(sys.argv[1]).read_text(encoding="utf-8")
+          profile = parse_collapsed_stacks(output)
+          assert profile.total_samples > 0, "Tachyon produced no stack samples"
+          assert any(
+              "hot_function" in frame
+              for stack in profile.stacks
+              for frame in stack.frames
+          ), "Expected workload function was not present in sampled stacks"
+          print(
+              f"Parsed {len(profile.stacks)} unique stacks "
+              f"and {profile.total_samples} samples from Tachyon."
+          )
+          PY
+
       - name: Apply MySQL migrations
         run: alembic upgrade head
 
