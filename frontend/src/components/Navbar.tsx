@@ -1,5 +1,4 @@
-﻿import React from 'react';
-import { Flame, RefreshCw } from 'lucide-react';
+﻿import { Flame, RefreshCw } from 'lucide-react';
 
 interface NavbarProps {
   pid: number;
