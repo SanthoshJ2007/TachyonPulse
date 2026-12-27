@@ -11,6 +11,12 @@ from starlette.concurrency import run_in_threadpool
 
 from ...database import get_db
 from ...models.session import ProfilingSession, ProfilingStatus
+from ...profiling.runner import (
+    InvalidProfilingTargetError,
+    ProfilingExecutionError,
+    ProfilingTimeoutError,
+    TachyonRunner,
+)
 from ...schemas.session import (
     ProfilingResultsRead,
     ProfilingRunRequest,
@@ -20,12 +26,6 @@ from ...schemas.session import (
 )
 from ...services.profiling import ProfilingService
 from ...services.sessions import SessionService
-from ...profiling.runner import (
-    InvalidProfilingTargetError,
-    ProfilingExecutionError,
-    ProfilingTimeoutError,
-    TachyonRunner,
-)
 from ..dependencies import get_profiling_service, get_tachyon_runner
 
 logger = logging.getLogger(__name__)
