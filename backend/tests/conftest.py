@@ -8,7 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from tachyonpulse.database import get_db
+from tachyonpulse.database import get_db, get_session_factory
 from tachyonpulse.main import app
 from tachyonpulse.models import Base
 
@@ -34,6 +34,7 @@ def client() -> Iterator[TestClient]:
             yield db
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_session_factory] = lambda: TestingSessionLocal
     try:
         with TestClient(app) as test_client:
             yield test_client
