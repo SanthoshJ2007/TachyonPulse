@@ -1,87 +1,162 @@
 # TachyonPulse
-### Zero-Overhead Production Async & Thread Profiler
 
-TachyonPulse is a Python development project focused on exploring a lightweight way to profile asynchronous tasks and thread activity in Python applications.
+**Python Async and Thread Profiling Dashboard**
 
-The goal is to help developers understand how concurrent work is running, identify performance bottlenecks, and inspect execution behaviour while keeping profiling overhead as low as practical.
+TachyonPulse is a developer tool for investigating sampled execution in Python applications. The
+goal is to help developers find hot stack paths, inspect thread activity, understand asynchronous
+execution where attribution is supported, and compare profiling results without hiding the limits
+of statistical sampling.
 
-> **Project status:** Planning and design. The capabilities below describe the intended direction; they are not implemented or verified yet.
+TachyonPulse does **not** claim zero overhead. Profiling overhead will be measured against an
+unprofiled workload under documented conditions before performance claims are made.
 
-## The Problem
+## Project status
 
-Python applications can combine asynchronous tasks and multiple threads. When execution becomes slow or unpredictable, it can be difficult to understand:
+The current integration work contains a tested frontend prototype and a backend session-management
+foundation. It is **not yet a complete profiling application**: the profiler subprocess, Tachyon
+invocation, output parser, metrics aggregation, and live API-to-dashboard integration remain to be
+implemented.
 
-- Which tasks or threads are active.
-- How long work takes to execute.
-- Where delays or coordination bottlenecks may occur.
-- Whether the profiler itself is affecting application performance.
+See [Implementation status](#implementation-status) for the exact boundary between completed and
+planned work.
 
-A useful profiler should provide meaningful runtime visibility without significantly changing the behaviour it is trying to measure.
+## Architecture
 
-## Project Goals
+| Area | Technology | Current state |
+|---|---|---|
+| Backend API | FastAPI | App factory, health, and session metadata endpoints implemented |
+| Persistence | MySQL 8.4, SQLAlchemy 2.x | Session model, DB dependency, and initial Alembic migration implemented |
+| Runtime target | CPython 3.15.x | Backend CI runs on CPython 3.15.3 |
+| Sampling profiler | Standard-library `profiling.sampling` (Tachyon) | API research completed; application integration pending |
+| Profiler isolation | Separate subprocess | Planned; not implemented |
+| Output processing | Project-owned parser | Planned; not implemented |
+| Frontend | React, TypeScript, Vite, Tailwind CSS | Existing dashboard prototype retained and frontend build/lint validated |
+| Visualization | Flamegraph-oriented view | Prototype component uses demonstration data only |
 
-- Explore profiling techniques for Python asynchronous execution.
-- Observe thread activity and execution timing.
-- Collect useful runtime information with minimal instrumentation overhead.
-- Measure the profiler's overhead against an unprofiled baseline.
-- Present profiling results in a clear and useful format.
-- Test the approach with representative Python examples.
+### Intended data flow
 
-## Planned Capabilities
+```mermaid
+flowchart TD
+    UI[React dashboard] <--> API[FastAPI]
+    API --> SESS[Session service]
+    SESS --> ORM[SQLAlchemy]
+    ORM --> DB[(MySQL)]
+    SESS -. planned .-> PROC[Profiler subprocess]
+    PROC -. planned .-> TACH[Tachyon sampling API]
+    TACH -. planned .-> PARSER[Project-owned parser]
+    PARSER -. planned .-> RESULTS[Stack and thread results]
+    RESULTS -. planned .-> ORM
+```
 
-The following capabilities are proposed and will be refined as requirements and design decisions are finalized:
+The dotted connections are future work, not working components.
 
-1. **Async task profiling** — investigate task lifecycle and execution-time measurements.
-2. **Thread activity profiling** — investigate ways to observe thread activity and timing.
-3. **Runtime insights** — make collected information easier to interpret.
-4. **Overhead benchmarking** — compare application performance with profiling enabled and disabled.
-5. **Testing and examples** — validate behaviour using small, reproducible Python workloads.
+## Sampling and attribution constraints
 
-## Intended Workflow
+Tachyon is a statistical sampling profiler in Python 3.15's `profiling.sampling` module. Sample
+counts can be used to derive estimated sampled time; this is an estimate, not an exact measurement
+of function wall-clock duration. Official reference: [Python 3.15 profiling.sampling
+documentation](https://docs.python.org/3.15/library/profiling.sampling.html).
 
-At a high level, the project will explore this workflow:
+The profiler supports distinct capture modes. In particular, async-aware profiling and all-thread
+sampling are not compatible options for one capture. TachyonPulse will expose the selected capture
+mode and its available metrics rather than pretending one run can reliably provide every kind of
+attribution. Async-task attribution will only be shown when the captured data supports it.
 
-1. Run a Python application or workload.
-2. Collect selected async-task and thread measurements.
-3. Process the collected information.
-4. Present useful profiling summaries.
-5. Benchmark the profiler's impact on the workload.
+## Implemented backend foundation
 
-The exact instrumentation design, metrics, output format, and dependencies are still to be determined.
+The backend currently provides:
 
-## Technology
+- Environment-backed application configuration.
+- SQLAlchemy engine and request-scoped database sessions.
+- A `ProfilingSession` model with UUID, name, lifecycle status, timestamps, and error field.
+- A session repository and service layer.
+- `GET /health/live` for process liveness.
+- `GET /health/ready` for database readiness using `SELECT 1`.
+- `POST /api/v1/sessions` to create a session metadata record.
+- `GET /api/v1/sessions` with bounded pagination.
+- `GET /api/v1/sessions/{session_id}` to retrieve a session.
+- An initial Alembic migration for the `profiling_sessions` table.
 
-- **Primary language:** Python
-- **Areas of focus:** asynchronous programming, threading, profiling, benchmarking, testing, and performance analysis
-- **Libraries and tools:** to be selected during implementation based on the project requirements
+A newly created session has status `created`. It is only a database record; creating it does not
+launch a profiling process or produce profile results.
 
-## Development Roadmap
+See [backend/README.md](backend/README.md) for local setup, MySQL, migration, API, and test
+instructions.
 
-- [ ] Understand and finalize project requirements.
-- [ ] Research Python async and thread profiling approaches.
-- [ ] Design the profiler architecture.
-- [ ] Implement the initial profiling functionality.
-- [ ] Add tests and representative workloads.
-- [ ] Benchmark overhead and refine performance.
-- [ ] Prepare documentation, project report, and presentation.
-- [ ] Build and record the final demonstration.
+## Frontend status
 
-## Success Criteria
+The existing dashboard components (Navbar, MetricCard, FlamegraphView, BlockerTable, and
+ThreadInspector) have been retained. The malformed KPI JSX and TypeScript import errors were
+repaired. The current UI displays an explicit demo-data notice; its numbers and visualizations are
+not live profiler measurements.
 
-The project will be evaluated against practical results, including:
+The frontend API client, loading/error states, and session controls connected to real backend data
+are still outstanding.
 
-- Correctness and usefulness of the collected measurements.
-- Reliability across representative async and threaded workloads.
-- Profiling overhead measured against a baseline.
-- Code quality, tests, and documentation.
-- A clear demonstration of the working system.
+## Metrics: interpretation rules
 
-The phrase **"Zero-Overhead"** is the project title and design ambition. Actual overhead will be measured and reported rather than assumed to be literally zero.
+| Metric | Intended meaning | Required caveat |
+|---|---|---|
+| Sample count | Number of observations attributed to a stack | A sampling count, not a call count |
+| Estimated sampled time | Sample count multiplied by the documented sampling interval | Statistical estimate, not exact per-function wall time |
+| Thread activity | Samples grouped by OS thread | Only for capture modes that record the required thread context |
+| Async-task context | Async-aware stack/task information | Display only when reliably present in the capture |
+| Event-loop diagnostics | Signals that may indicate blocking behavior | Diagnostic evidence, not proof of causation |
+| Profiling overhead | Profiled workload compared with an unprofiled baseline | Must be measured; no zero-overhead claim |
 
-## Repository Status
+No benchmark numbers are published because a reproducible benchmark has not yet been implemented.
 
-This repository currently contains the project overview and planning information. Implementation details, architecture, benchmarks, examples, and results will be added as development progresses.
+## Development and checks
+
+The repository uses separate frontend and backend validation workflows:
+
+- Frontend: Node.js 26, `npm ci`, `npm run build`, and `npm run lint`.
+- Backend: CPython 3.15.3, Ruff, pytest, Alembic migration against MySQL 8.4, and a direct database
+  connectivity query.
+
+GitHub Actions is the source of truth for these checks. See the
+[Actions runs](https://github.com/SanthoshJ2007/TachyonPulse/actions).
+
+## Implementation status
+
+| Area | Status |
+|---|---|
+| Architecture and technology selection | Implemented and documented |
+| Existing frontend prototype | Implemented; uses demo data |
+| Frontend TypeScript/JSX repairs | Implemented and validated |
+| Frontend production build and lint | Passed in GitHub Actions |
+| FastAPI app and configuration | Implemented and validated in CI |
+| Health endpoints | Implemented and covered by tests |
+| Session create/list/get API | Implemented and covered by tests |
+| SQLAlchemy session model | Implemented |
+| MySQL 8.4 migration | Applied successfully in CI |
+| Backend Ruff and API tests | Passed in GitHub Actions |
+| Frontend-to-backend API integration | Not implemented |
+| Session start/stop execution lifecycle | Not implemented |
+| Isolated profiler subprocess | Not implemented |
+| Tachyon sampling integration | Not implemented |
+| Profiler output parser | Not implemented |
+| Stack/thread result persistence and aggregation | Not implemented |
+| Async attribution and event-loop diagnostics | Not implemented |
+| Real workload benchmark and overhead report | Not implemented |
+| End-to-end application demonstration | Not implemented |
+
+## Roadmap
+
+1. Add frontend API client and truthful loading, empty, error, and unavailable states.
+2. Define explicit session state transitions and implement safe start/stop orchestration.
+3. Verify Tachyon CLI invocation and output artifacts on CPython 3.15.3.
+4. Implement a resource-limited profiler subprocess with timeout, cancellation, and failure capture.
+5. Implement parser fixtures from actual Tachyon output and malformed-output tests.
+6. Persist stack samples and thread data; keep async attribution separate where capture modes require it.
+7. Aggregate sample counts and estimated sampled time, then expose result endpoints.
+8. Connect the dashboard to the API and remove mock data from the operational path.
+9. Add representative async/thread workloads and reproducible profiled-versus-unprofiled benchmarks.
+10. Complete clean-environment setup verification and add real application screenshots only after it runs.
+
+Only mark roadmap items complete when their behavior exists and has been validated.
 
 ---
 
-*This README is a working project overview and will be updated as the design and implementation evolve.*
+*TachyonPulse is intended to make concurrent Python execution easier to investigate while keeping
+measurement and attribution limitations explicit.*
