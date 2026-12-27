@@ -33,10 +33,13 @@ def test_target_must_be_relative_to_configured_root(tmp_path: Path) -> None:
 
 
 def test_target_must_be_a_python_file(tmp_path: Path) -> None:
-    runner = make_runner(tmp_path)
+    target_root = tmp_path / "workloads"
+    target_root.mkdir()
+    (target_root / "notes.txt").write_text("not Python", encoding="utf-8")
+    runner = TachyonRunner(target_root, tmp_path / "captures")
 
     with pytest.raises(InvalidProfilingTargetError, match="Python file"):
-        runner.resolve_target("test_profiler_runner.py")
+        runner.resolve_target("notes.txt")
 
 
 def test_symlink_cannot_escape_workload_root(tmp_path: Path) -> None:
