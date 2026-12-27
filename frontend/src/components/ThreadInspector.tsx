@@ -1,6 +1,6 @@
-﻿import React, { useState } from 'react';
+﻿import { useState } from 'react';
 import { Terminal } from 'lucide-react';
-import { ThreadSample } from '../../types/profiler';
+import type { ThreadSample } from '../../types/profiler';
 
 interface ThreadInspectorProps {
   threads: ThreadSample[];
