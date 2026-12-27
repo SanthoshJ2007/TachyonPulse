@@ -23,6 +23,12 @@ engine = build_engine(get_settings().database_url.get_secret_value())
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
+def get_session_factory() -> sessionmaker[Session]:
+    """Return the configured session factory for service-owned transactions."""
+
+    return SessionLocal
+
+
 def get_db() -> Iterator[Session]:
     """Yield one SQLAlchemy session per request and always close it."""
 
