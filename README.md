@@ -12,10 +12,11 @@ unprofiled workload under documented conditions before performance claims are ma
 
 ## Project status
 
-The current integration work contains a tested frontend prototype and a backend session-management
-foundation. It is **not yet a complete profiling application**: the profiler subprocess, Tachyon
-invocation, output parser, metrics aggregation, and live API-to-dashboard integration remain to be
-implemented.
+The current integration work contains a tested frontend prototype, backend session-management
+foundation, and a verified parser for Tachyon's documented collapsed-stack text format. A real
+CPython 3.15.3 Tachyon CLI capture is exercised in CI. It is **not yet a complete profiling
+application**: the API-managed profiler subprocess, result persistence and aggregation, and live
+API-to-dashboard integration remain to be implemented.
 
 See [Implementation status](#implementation-status) for the exact boundary between completed and
 planned work.
@@ -27,9 +28,9 @@ planned work.
 | Backend API | FastAPI | App factory, health, and session metadata endpoints implemented |
 | Persistence | MySQL 8.4, SQLAlchemy 2.x | Session model, DB dependency, and initial Alembic migration implemented |
 | Runtime target | CPython 3.15.x | Backend CI runs on CPython 3.15.3 |
-| Sampling profiler | Standard-library `profiling.sampling` (Tachyon) | API research completed; application integration pending |
+| Sampling profiler | Standard-library `profiling.sampling` (Tachyon) | Real CLI capture smoke-tested on CPython 3.15.3; API runner pending |
 | Profiler isolation | Separate subprocess | Planned; not implemented |
-| Output processing | Project-owned parser | Planned; not implemented |
+| Output processing | Project-owned parser | Collapsed-stack text parser implemented and tested; other formats pending |
 | Frontend | React, TypeScript, Vite, Tailwind CSS | Existing dashboard prototype retained and frontend build/lint validated |
 | Visualization | Flamegraph-oriented view | Prototype component uses demonstration data only |
 
@@ -43,7 +44,7 @@ flowchart TD
     ORM --> DB[(MySQL)]
     SESS -. planned .-> PROC[Profiler subprocess]
     PROC -. planned .-> TACH[Tachyon sampling API]
-    TACH -. planned .-> PARSER[Project-owned parser]
+    TACH -. CLI output .-> PARSER[Collapsed-stack parser implemented]
     PARSER -. planned .-> RESULTS[Stack and thread results]
     RESULTS -. planned .-> ORM
 ```
@@ -76,6 +77,10 @@ The backend currently provides:
 - `GET /api/v1/sessions` with bounded pagination.
 - `GET /api/v1/sessions/{session_id}` to retrieve a session.
 - An initial Alembic migration for the `profiling_sessions` table.
+- A strict parser for Tachyon collapsed-stack text, including duplicate-path aggregation and
+  line-numbered malformed-input errors.
+- A sample-derived time estimate helper that divides sample count by the configured sampling rate.
+- A CI smoke test that runs Tachyon against a CPU workload and parses its generated output.
 
 A newly created session has status `created`. It is only a database record; creating it does not
 launch a profiling process or produce profile results.
@@ -134,8 +139,9 @@ GitHub Actions is the source of truth for these checks. See the
 | Frontend-to-backend API integration | Not implemented |
 | Session start/stop execution lifecycle | Not implemented |
 | Isolated profiler subprocess | Not implemented |
-| Tachyon sampling integration | Not implemented |
-| Profiler output parser | Not implemented |
+| Tachyon CLI runtime | Real capture smoke-tested on CPython 3.15.3 in CI; not wired into API sessions |
+| Collapsed-stack output parser | Implemented; unit tests and real CLI-output smoke test passed |
+| Other Tachyon output parsers (pstats, Gecko, binary) | Not implemented |
 | Stack/thread result persistence and aggregation | Not implemented |
 | Async attribution and event-loop diagnostics | Not implemented |
 | Real workload benchmark and overhead report | Not implemented |
@@ -145,9 +151,9 @@ GitHub Actions is the source of truth for these checks. See the
 
 1. Add frontend API client and truthful loading, empty, error, and unavailable states.
 2. Define explicit session state transitions and implement safe start/stop orchestration.
-3. Verify Tachyon CLI invocation and output artifacts on CPython 3.15.3.
-4. Implement a resource-limited profiler subprocess with timeout, cancellation, and failure capture.
-5. Implement parser fixtures from actual Tachyon output and malformed-output tests.
+3. Implement a resource-limited profiler subprocess with timeout, cancellation, and failure capture.
+4. Add safe session start/stop orchestration and persist process/output metadata.
+5. Extend parsing only for additional documented Tachyon output formats as needed.
 6. Persist stack samples and thread data; keep async attribution separate where capture modes require it.
 7. Aggregate sample counts and estimated sampled time, then expose result endpoints.
 8. Connect the dashboard to the API and remove mock data from the operational path.
