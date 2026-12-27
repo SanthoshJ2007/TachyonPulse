@@ -1,6 +1,7 @@
 """Health endpoints used by local tooling and deployment probes."""
 
 import logging
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
@@ -11,6 +12,7 @@ from ...database import get_db
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+DatabaseSession = Annotated[Session, Depends(get_db)]
 
 
 @router.get("/live", summary="Check whether the API process is alive")
@@ -21,7 +23,7 @@ def liveness() -> dict[str, str]:
 
 
 @router.get("/ready", summary="Check whether the API can access its database")
-def readiness(db: Session = Depends(get_db)) -> dict[str, str]:
+def readiness(db: DatabaseSession) -> dict[str, str]:
     """Report readiness only when the configured database accepts a simple query."""
 
     try:

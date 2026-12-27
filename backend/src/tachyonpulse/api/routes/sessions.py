@@ -7,11 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from ...database import get_db
+from ...models.session import ProfilingSession
 from ...schemas.session import ProfilingSessionCreate, ProfilingSessionRead
 from ...services.sessions import SessionService
 
 router = APIRouter()
 service = SessionService()
+DatabaseSession = Annotated[Session, Depends(get_db)]
 
 
 @router.post(
@@ -22,8 +24,8 @@ service = SessionService()
 )
 def create_session(
     payload: ProfilingSessionCreate,
-    db: Session = Depends(get_db),
-) -> ProfilingSessionRead:
+    db: DatabaseSession,
+) -> ProfilingSession:
     """Create a session record in the initial created state."""
 
     return service.create(db, name=payload.name)
@@ -35,10 +37,10 @@ def create_session(
     summary="List profiling sessions",
 )
 def list_sessions(
-    db: Session = Depends(get_db),
+    db: DatabaseSession,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> list[ProfilingSessionRead]:
+) -> list[ProfilingSession]:
     """Return newest sessions first with bounded pagination."""
 
     return service.list(db, limit=limit, offset=offset)
@@ -51,8 +53,8 @@ def list_sessions(
 )
 def get_session(
     session_id: UUID,
-    db: Session = Depends(get_db),
-) -> ProfilingSessionRead:
+    db: DatabaseSession,
+) -> ProfilingSession:
     """Retrieve one session or return a standard 404 response."""
 
     session = service.get(db, session_id)
