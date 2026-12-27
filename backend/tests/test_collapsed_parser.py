@@ -1,7 +1,6 @@
 """Tests for the documented Tachyon collapsed-stack format."""
 
 import pytest
-
 from tachyonpulse.profiling.collapsed import (
     CollapsedStackParseError,
     estimate_sampled_seconds,
