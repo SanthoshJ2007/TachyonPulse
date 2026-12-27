@@ -1,13 +1,19 @@
 """Profiling session persistence model."""
 
+from __future__ import annotations
+
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
+
+if TYPE_CHECKING:
+    from .stack_sample import StackSample
 
 
 class ProfilingStatus(StrEnum):
@@ -61,7 +67,7 @@ class ProfilingSession(Base):
     sample_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     stack_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
-    stack_samples: Mapped[list["StackSample"]] = relationship(
+    stack_samples: Mapped[list[StackSample]] = relationship(
         back_populates="session",
         cascade="all, delete-orphan",
         passive_deletes=True,
