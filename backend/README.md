@@ -1,22 +1,22 @@
 # TachyonPulse Backend
 
-FastAPI API and SQLAlchemy persistence foundation for the TachyonPulse profiling dashboard.
+FastAPI API and SQLAlchemy persistence layer for the TachyonPulse profiling dashboard.
 
-> **Current scope:** session metadata, database connectivity, and a tested Tachyon collapsed-stack
-> parser are implemented. CI has also run Tachyon itself against a CPU workload on CPython 3.15.3.
-> The application-managed profiler subprocess, result persistence, execution metrics, and
-> profile-result APIs are not implemented yet. A session marked `created` is a database record,
-> not a profiling capture.
+> **Current scope:** session metadata, bounded local Tachyon execution, collapsed-stack parsing,
+> and per-stack result persistence are implemented and tested in CI. Thread aggregation,
+> async-task attribution, event-loop diagnostics, the live dashboard API integration, and
+> overhead benchmarking are not implemented. A successful capture currently describes sampled
+> Python stacks; it does not produce every metric in the product roadmap.
 
 ## Runtime
 
-- CPython **3.15.x** (CI tested with Python 3.15.3).
+- CPython **3.15.x** (CI tested on Python 3.15.3).
 - MySQL **8.4** for local development and CI.
 - SQLAlchemy 2.x and Alembic migrations.
+- Python 3.15 standard-library `profiling.sampling` (Tachyon).
 
-The backend requires Python 3.15 because the project uses the standard-library
-`profiling.sampling` module (Tachyon). CI verifies an actual CLI capture. The FastAPI session API
-does not yet start that command or associate its output with a session.
+Tachyon is a statistical sampling profiler. Sample-derived time is an estimate
+(`sample_count / sampling_rate_hz`), not exact wall-clock time spent in a function.
 
 ## macOS setup
 
@@ -29,7 +29,7 @@ brew install python@3.15
 python3.15 --version
 ```
 
-The version command should report Python 3.15.x. Docker Desktop must be installed and running.
+Confirm the interpreter reports Python 3.15.x. Install and start Docker Desktop.
 
 ### 2. Create a virtual environment
 
@@ -44,52 +44,87 @@ python -m pip install -e ".[dev]"
 cp .env.example .env
 ```
 
-### 3. Start MySQL 8.4
+### 3. Start MySQL 8.4 and apply migrations
 
-From the `backend` directory:
+From `backend`:
 
 ```bash
 docker compose up -d db
 docker compose ps
-```
-
-Wait until the database service reports healthy. The development credentials are defined in
-`.env.example`; change them in your local `.env` before using this setup beyond local
-development. Never commit `.env`.
-
-### 4. Apply the database migration
-
-```bash
 alembic upgrade head
 ```
 
-This creates the `profiling_sessions` table and its status/creation-time index.
+The migration creates session metadata and the `stack_samples` result table. Change local
+credentials in `.env` before using this setup beyond local development. Never commit `.env`.
+
+### 4. Add a profiling workload
+
+The default target root is `backend/workloads`. A sample workload is included at
+`workloads/example_workload.py`. The API accepts only relative `.py` files that resolve
+inside the configured target root. Configure `PROFILING_TARGET_ROOT` and
+`PROFILING_OUTPUT_ROOT` in `.env` to change those server-controlled directories.
 
 ### 5. Start the API
+
+Run from the `backend` directory:
 
 ```bash
 uvicorn tachyonpulse.main:app --reload
 ```
 
-Open the interactive API documentation at http://127.0.0.1:8000/docs.
+The development server binds to `127.0.0.1`. Open http://127.0.0.1:8000/docs for the
+interactive API documentation.
 
 ## Implemented endpoints
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health/live` | Process liveness; does not require the database |
-| GET | `/health/ready` | Executes `SELECT 1` against the configured database |
-| POST | `/api/v1/sessions` | Creates a session record in `created` state |
-| GET | `/api/v1/sessions` | Lists sessions, newest first, with bounded pagination |
-| GET | `/api/v1/sessions/{session_id}` | Retrieves a session by UUID |
+| GET | `/health/live` | API process liveness |
+| GET | `/health/ready` | MySQL readiness using `SELECT 1` |
+| POST | `/api/v1/sessions` | Create a session metadata record |
+| GET | `/api/v1/sessions` | List sessions with bounded pagination |
+| GET | `/api/v1/sessions/{session_id}` | Retrieve session state and execution metadata |
+| POST | `/api/v1/sessions/{session_id}/run` | Run Tachyon once and persist stack aggregates |
+| GET | `/api/v1/sessions/{session_id}/results` | Retrieve completed stack aggregates |
 
-Example request:
+### Create and run a session
+
+The following commands create a session, run the included workload for one second at a 250 Hz
+sampling rate, then retrieve persisted stack results. The run endpoint waits for that bounded
+capture to finish and returns the final session state.
 
 ```bash
-curl -X POST http://127.0.0.1:8000/api/v1/sessions \
+SESSION_ID=$(curl -s -X POST http://127.0.0.1:8000/api/v1/sessions \
   -H "Content-Type: application/json" \
-  -d '{"name":"checkout workload"}'
+  -d '{"name":"example CPU workload"}' \
+  | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+
+curl -s -X POST "http://127.0.0.1:8000/api/v1/sessions/$SESSION_ID/run" \
+  -H "Content-Type: application/json" \
+  -d '{"target_script":"example_workload.py","duration_seconds":1,"sampling_rate_hz":250}'
+
+curl -s "http://127.0.0.1:8000/api/v1/sessions/$SESSION_ID/results"
 ```
+
+Limits are enforced by the API: duration is 1–60 integer seconds and sampling rate is 1–10,000 Hz.
+A session can only be run once after creation. Invalid targets are rejected and recorded as failed;
+timeouts and profiler errors also become explicit terminal session states.
+
+### Execution and security boundary
+
+The runner builds a fixed argument vector and calls Tachyon without a shell. It rejects absolute
+paths, traversal components, symlink escapes, and non-Python files. The output filename is generated
+by the server and raw captures are stored under `PROFILING_OUTPUT_ROOT`; stack aggregates are stored
+in MySQL.
+
+This path restriction is **not an OS sandbox**. A Python workload runs with the same OS permissions
+as the API process and can access whatever that account can access. Only run trusted scripts.
+Keep the development API bound to localhost; do not expose this endpoint as a public multi-tenant
+service. Capture duration is bounded and timeout/cancellation cleanup terminates the profiler
+process tree.
+
+There is not yet a separate start/stop job API, durable worker queue, capture-retention policy,
+thread sampling results, or async-task results.
 
 ## Checks
 
@@ -98,17 +133,11 @@ Run from `backend` with the virtual environment activated:
 ```bash
 ruff check .
 pytest
-```
-
-Apply migrations with:
-
-```bash
 alembic upgrade head
 ```
 
-The GitHub Actions backend workflow runs Ruff, the API/parser tests, a real Tachyon collapsed-stack
-capture and parser check, the migration against MySQL 8.4, and a direct MySQL connectivity query on
-CPython 3.15.
+GitHub Actions validates CPython 3.15.3, Ruff, API/parser/runner tests, a real Tachyon CLI capture,
+the Alembic migration on MySQL 8.4, and a direct database connectivity query.
 
 ## Windows PowerShell
 
@@ -127,41 +156,14 @@ alembic upgrade head
 uvicorn tachyonpulse.main:app --reload
 ```
 
-Run checks using `ruff check .` and `pytest`.
+Use `ruff check .` and `pytest` for validation. The process-tree timeout code includes a Windows
+cleanup path; the current CI verification runs on Ubuntu, so Windows-specific behavior still needs
+a native Windows validation run.
 
-## Collapsed-stack parser and Tachyon smoke test
+## Measurement integrity
 
-The project parser is in `tachyonpulse.profiling.collapsed`. It accepts the documented
-semicolon-separated stack path followed by a positive sample count, aggregates duplicate stack
-paths, rejects malformed lines with line numbers, and treats empty output as an empty profile.
-
-To reproduce the CI capture from the `backend` directory with Python 3.15:
-
-```bash
-python -m profiling.sampling run --duration 1 --sampling-rate 250 --collapsed \
-  --output /tmp/tachyonpulse.folded tests/fixtures/tachyon_cpu_workload.py
-```
-
-Parse the output:
-
-```bash
-python - <<'PY'
-from pathlib import Path
-
-from tachyonpulse.profiling.collapsed import parse_collapsed_stacks
-
-profile = parse_collapsed_stacks(
-    Path("/tmp/tachyonpulse.folded").read_text(encoding="utf-8")
-)
-print(f"{len(profile.stacks)} unique stacks, {profile.total_samples} samples")
-PY
-```
-
-The CI capture produced 250 samples across two unique stacks in the verified run. That result
-proves the CLI and parser path works in the CI environment; it is not a performance benchmark or
-a measurement overhead claim.
-
-The current FastAPI session endpoints still do not launch this command or persist its parsed
-results. Do not describe session creation as profiling execution, and do not display mock KPI
-values as actual measurements. Sampling overhead must be measured against an unprofiled workload
-before any performance claim is made.
+The backend returns actual Tachyon sample observations and sample-derived time estimates. It does
+not currently compute CPU overhead, OS thread attribution, async-task attribution, event-loop lag,
+or blocker diagnoses. Those metrics must remain unavailable rather than being inferred or filled
+with demonstration values. Overhead must be benchmarked against an unprofiled workload before any
+performance claim is made.
