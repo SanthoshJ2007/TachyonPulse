@@ -1,11 +1,17 @@
 """Aggregated stack observations persisted for a profiling session."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import BigInteger, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
+
+if TYPE_CHECKING:
+    from .session import ProfilingSession
 
 
 class StackSample(Base):
@@ -27,4 +33,4 @@ class StackSample(Base):
     sample_count: Mapped[int] = mapped_column(BigInteger, nullable=False)
     estimated_time_seconds: Mapped[float] = mapped_column(Float, nullable=False)
 
-    session: Mapped["ProfilingSession"] = relationship(back_populates="stack_samples")
+    session: Mapped[ProfilingSession] = relationship(back_populates="stack_samples")
