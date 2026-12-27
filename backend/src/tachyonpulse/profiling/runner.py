@@ -187,6 +187,12 @@ class TachyonRunner:
         return parse_collapsed_stacks(path.read_text(encoding="utf-8"))
 
     @staticmethod
+    def _parse_output(path: Path) -> CollapsedProfile:
+        """Read and parse the profiler artifact outside the FastAPI event loop."""
+
+        return parse_collapsed_stacks(path.read_text(encoding="utf-8"))
+
+    @staticmethod
     def _read_stderr_tail(path: Path, max_bytes: int = 4000) -> str:
         """Read only the tail of the profiler's stderr log."""
 
