@@ -1,196 +1,225 @@
 # TachyonPulse
 
-## 1. Project Introduction
+**A Python profiling dashboard for investigating sampled execution.**
 
-**Python Async and Thread Profiling Dashboard**
+TachyonPulse connects Python 3.15's Tachyon sampling profiler to a FastAPI backend, MySQL persistence, and a React dashboard. It lets a developer create a profiling session, run a trusted local Python workload, and inspect the sampled stack paths returned by the profiler.
 
-TachyonPulse is a Python profiling dashboard designed to help developers inspect sampled execution across threads and asynchronous tasks. Its goal is to turn profiler output into session-based, stack-oriented metrics that make concurrent application behavior easier to investigate.
+> **Project status:** The end-to-end session and collapsed-stack workflow is implemented and validated in CI. This is an active project, not yet a complete async/thread profiler. Thread attribution, async-task attribution, event-loop diagnostics, and overhead benchmarking are not implemented.
 
-The finalized design uses FastAPI, MySQL, SQLAlchemy, Python 3.15's Tachyon sampling API (`profiling.sampling`), an isolated profiler subprocess, and a custom parser maintained by this project.
+## What it currently does
 
-> **Project status:** The architecture and requirements are defined. The capabilities described in this README are the target scope; they should not be read as claims that the implementation is already complete. See [Current Repository Status](#10-current-repository-status).
+- Creates and lists profiling sessions through a REST API.
+- Runs a bounded Tachyon capture in a separate subprocess.
+- Parses Tachyon's collapsed-stack output with a project-owned parser.
+- Persists per-stack sample counts and sample-derived time estimates in MySQL.
+- Displays session state, capture details, stack results, a flamegraph view, and a hot-stack table in the React dashboard.
+- Exposes API health and database-readiness checks.
 
-## 2. Problem Statement
+The dashboard uses API-returned profile data for its measurements. Unsupported metrics are labelled unavailable rather than filled with mock values.
 
-Python applications often combine asynchronous tasks with work running across multiple threads. When an application slows down, developers need more than a single duration value: they need to understand which stacks are being sampled, which threads are active, and where asynchronous work can be attributed reliably.
+## Technology stack
 
-TachyonPulse is intended to address several practical difficulties:
-
-- Understanding where sampled execution is concentrated across call stacks.
-- Comparing activity across threads.
-- Showing async-task metrics when the available profiling context supports reliable attribution.
-- Surfacing patterns that may indicate event-loop blocking.
-- Reviewing profiling sessions and their lifecycle status in one dashboard.
-
-The project is sampling-based. Its measurements are intended to support investigation and comparison, not to represent perfectly exact execution timing or definitive diagnoses.
-
-## 3. Selected Architecture and Technology Stack
-
-The architecture separates the API and session-management responsibilities from the profiling process and output interpretation. Profiling runs in a separate subprocess so the profiler execution is isolated from the FastAPI request-handling process.
-
-| Area | Selected technology or approach |
+| Layer | Technology |
 |---|---|
 | Backend API | FastAPI |
-| Database | MySQL |
-| ORM | SQLAlchemy |
-| Profiling API | Python 3.15 Tachyon sampling API: `profiling.sampling` |
-| Profiler execution | Separate subprocess |
-| Output processing | Custom, project-owned parser |
-| Dashboard | Session and profiling-results dashboard; frontend framework is not specified here |
+| Database | MySQL 8.4 |
+| ORM and migrations | SQLAlchemy 2.x, Alembic |
+| Profiler | Python 3.15 standard-library `profiling.sampling` (Tachyon) |
+| Profiler execution | Separate, bounded subprocess |
+| Output parser | Custom collapsed-stack parser maintained in this repository |
+| Frontend | React, TypeScript, Vite |
+| Styling and visualization | Tailwind CSS, D3-based flamegraph view |
+| Validation | pytest, Ruff, TypeScript/Vite build, Oxlint, GitHub Actions |
 
-### High-level architecture
+## Architecture
 
 ```mermaid
 flowchart TD
-    UI[Dashboard] <--> API[FastAPI backend]
-    API <--> SESSION[Profiling session management]
-    SESSION <--> ORM[SQLAlchemy]
+    User[Developer] <--> UI[React dashboard]
+    UI <--> API[FastAPI API]
+    API --> Service[Session and profiling services]
+    Service <--> ORM[SQLAlchemy]
     ORM <--> DB[(MySQL)]
-    SESSION --> PROC[Isolated profiler subprocess]
-    PROC --> SAMPLER[Python 3.15 Tachyon sampling API<br/>profiling.sampling]
-    SAMPLER --> OUTPUT[Profiler output]
-    OUTPUT --> PARSER[Project-owned output parser]
-    PARSER --> ORM
+    Service --> Runner[Tachyon subprocess runner]
+    Runner --> Tachyon[Python 3.15 profiling.sampling]
+    Tachyon --> Output[Collapsed-stack output]
+    Output --> Parser[Project-owned parser]
+    Parser --> Results[Per-stack aggregates]
+    Results --> ORM
 ```
 
-The diagram describes the intended component boundaries and data flow. It does not imply that these components have already been implemented.
+### Profiling workflow
 
-### Architecture responsibilities
+1. The dashboard creates a profiling session through FastAPI.
+2. The user selects a created session and starts a bounded capture.
+3. The backend validates the workload path and capture settings, then launches Tachyon as a separate subprocess.
+4. Tachyon collects samples and writes collapsed-stack output.
+5. The project parser validates the output and aggregates duplicate stack paths.
+6. The backend stores sample counts and estimated sampled time against the session in MySQL.
+7. The dashboard fetches the persisted results and builds its stack table and flamegraph view.
 
-- **FastAPI** exposes the backend interface and coordinates profiling-session operations.
-- **Session management** tracks each profiling run and its status.
-- **The profiler subprocess** executes profiling separately from the API process.
-- **The Tachyon sampling API** supplies the sampling mechanism used by the profiling process.
-- **The custom parser** interprets profiler output and converts it into project-defined structured data.
-- **SQLAlchemy and MySQL** provide the persistence layer for session information and processed profiling data.
-- **The dashboard** presents sessions, statuses, and available profiling summaries.
+The run endpoint waits for the bounded capture to finish. A durable background worker queue and a separate stop endpoint are not part of the current implementation.
 
-## 4. Core Capabilities
+## Quick start
 
-The following capabilities define the intended product scope. They are requirements, not a statement that each feature is currently available.
+### Prerequisites
 
-1. **Profiling session management** — create and track profiling sessions, including their lifecycle status.
-2. **Isolated profiling execution** — run the profiling operation in a separate subprocess rather than inside the FastAPI request-handling process.
-3. **Profiler-output parsing** — process the sampling output using a custom parser owned by the project.
-4. **Stack-level metrics** — report sample counts and estimated sampled time for individual stacks.
-5. **Thread-level metrics** — break down profiling observations by thread.
-6. **Async-task metrics** — provide task-level breakdowns where the sampling context supports reliable attribution; do not infer task ownership when it cannot be established.
-7. **Likely event-loop blocker detection** — surface diagnostic signals that may indicate blocking behavior.
-8. **Flame-graph-ready data** — organize stack information and sample weights in a form suitable for flame-graph visualization or downstream tooling.
-9. **Profiling dashboard** — display profiling sessions and their statuses, with profiling summaries as the relevant data becomes available.
+- macOS or Linux development environment.
+- CPython 3.15.x.
+- Node.js 26 and npm.
+- Docker Desktop or Docker Engine with Docker Compose.
+- Git.
 
-## 5. High-Level Workflow
+The backend CI currently validates against CPython 3.15.3 and MySQL 8.4. The frontend CI uses Node.js 26.
 
-The intended end-to-end workflow is:
+### 1. Clone the repository
 
-1. A user starts a profiling session through the dashboard or backend API.
-2. FastAPI creates and tracks the session.
-3. The backend starts a separate subprocess for the profiling operation.
-4. The subprocess uses Python 3.15's Tachyon sampling API (`profiling.sampling`) to collect profiling samples.
-5. The profiler output is passed to the project-owned parser.
-6. The parser converts the output into structured stack and execution-context data.
-7. The application derives sample counts, estimated time per stack, thread breakdowns, and async-task breakdowns where attribution is reliable.
-8. Session information and processed profiling data are persisted through SQLAlchemy to MySQL.
-9. The dashboard presents the session status and the profiling data available for that session.
+```bash
+git clone https://github.com/SanthoshJ2007/TachyonPulse.git
+cd TachyonPulse
+```
 
-The exact process-launch configuration, inter-process communication mechanism, output format, and database schema are implementation decisions and are not specified by this overview.
+### 2. Configure and start the backend
 
-## 6. Metrics and Interpretation
+```bash
+cd backend
+python3.15 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+cp .env.example .env
+docker compose up -d db
+alembic upgrade head
+uvicorn tachyonpulse.main:app --reload
+```
 
-TachyonPulse is designed around sampled observations. Every metric should be interpreted with the sampling method and its attribution limits in mind.
+Run `cp .env.example .env` only on first setup when `.env` does not already exist. Keep local credentials in `.env`; never commit that file.
 
-| Metric | Meaning | Interpretation |
+The API runs at [http://127.0.0.1:8000](http://127.0.0.1:8000). Its interactive documentation is available at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+
+### 3. Start the frontend
+
+Open a second terminal:
+
+```bash
+cd TachyonPulse/frontend
+npm ci
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). During local development, Vite proxies the `/api` and `/health` paths to the backend at `127.0.0.1:8000`.
+
+### 4. Run a profiling session
+
+In the dashboard, create a session, select it, and run the included workload:
+
+- Workload: `example_workload.py`
+- Duration: `2` seconds
+- Sampling rate: `250` Hz
+
+The workload is located at `backend/workloads/example_workload.py`. After the capture completes, inspect the returned sample count, unique stack paths, estimated sampled time, flamegraph, and hot-stack table.
+
+## API endpoints
+
+| Method | Endpoint | Description |
 |---|---|---|
-| Sample count | Number of samples attributed to a stack or grouping | Indicates how frequently that stack was observed in the collected samples. |
-| Estimated time per stack | Sample-derived estimate of execution time associated with a stack | An estimate, not an exact measurement of wall-clock time spent in that stack. |
-| Thread breakdown | Sample metrics grouped by thread | Helps compare where sampled activity appears across threads. |
-| Async-task breakdown | Sample metrics grouped by async task when attribution is reliable | Task attribution may be unavailable or incomplete; it must not be guessed. |
-| Likely event-loop blockers | Diagnostic signals suggesting that work may be blocking the event loop | A lead for investigation, not definitive proof that a particular operation caused a stall. |
-| Flame-graph-ready data | Stack-oriented data with aggregated sample information | Intended to support flame-graph visualization; it does not by itself claim that a flame-graph renderer is implemented. |
+| `GET` | `/health/live` | API process liveness |
+| `GET` | `/health/ready` | Database readiness check |
+| `POST` | `/api/v1/sessions` | Create a profiling session |
+| `GET` | `/api/v1/sessions` | List profiling sessions |
+| `GET` | `/api/v1/sessions/{id}` | Retrieve one session |
+| `POST` | `/api/v1/sessions/{id}/run` | Execute the bounded profiling capture |
+| `GET` | `/api/v1/sessions/{id}/results` | Retrieve persisted stack aggregates |
 
-### Important measurement caveats
+Capture limits are enforced by the API: duration is 1–60 integer seconds and sampling rate is 1–10,000 Hz. A newly created session contains metadata only; the profiling run starts when its `/run` endpoint is called. A session can only be run once.
 
-- **Sampled time is estimated.** Sample counts and sampling configuration can support a time estimate, but the estimate is not an exact per-stack execution duration.
-- **Sampling has overhead.** Profiling can affect the workload being observed. TachyonPulse does not claim literal zero overhead; overhead should be measured against an unprofiled baseline.
-- **Async attribution has limits.** Task-level metrics should only be shown where the available context supports reliable attribution. Missing attribution is preferable to a misleading assignment.
-- **Blocker detection is diagnostic.** A likely-blocker signal is an indication to investigate, not a definitive diagnosis or proof of causation.
+## Understanding the measurements
 
-## 7. Data and Session Design
+TachyonPulse currently reports:
 
-The logical data model is organized around a profiling session. The precise table names, column definitions, indexes, and migrations will be established during implementation.
+- **Sample count:** number of observations aggregated for a stack path.
+- **Unique stack paths:** number of distinct collapsed stack paths in the result.
+- **Requested sampling rate:** configured samples per second.
+- **Estimated sampled time:** sample count divided by sampling rate, reported as an estimate.
+- **Flamegraph and hot stacks:** visual summaries derived from the persisted stack samples.
 
-### Profiling session
+Sampling is statistical. Estimated sampled time is not an exact measurement of how long a function ran, and sample count is not a function call count.
 
-A session represents one profiling run. It needs to provide enough information to identify the run, track its lifecycle status, and associate the run with its results and outcome.
+### Current limitations
 
-### Profiling results
+| Capability | Status |
+|---|---|
+| Profiling sessions and status tracking | Implemented |
+| Separate Tachyon subprocess execution | Implemented |
+| Collapsed-stack parsing and duplicate aggregation | Implemented |
+| MySQL persistence and results API | Implemented |
+| API-connected dashboard and flamegraph view | Implemented; CI build/lint passed |
+| Thread-level aggregation | Not implemented |
+| Async-task attribution | Not implemented |
+| Event-loop lag/blocker diagnostics | Not implemented |
+| Durable background job queue and independent stop control | Not implemented |
+| Profiling-overhead benchmark | Not implemented |
+| Local browser-driven end-to-end verification | Still required |
 
-Processed observations are associated with the session that produced them. The logical result data includes:
+## Development checks
 
-- Stack identity or stack-frame information.
-- Sample counts and sample-derived estimated time.
-- Thread context for thread-level aggregation.
-- Optional async-task context when reliable attribution is available.
-- Aggregated stack data suitable for flame-graph consumers.
+### Backend
 
-### Persistence and relationships
+Run from `backend/` with the virtual environment activated:
 
-- **SQLAlchemy** is the ORM layer between the application and the database.
-- **MySQL** is the selected persistence store.
-- Session information and processed results are associated so that the dashboard can retrieve a session and its available metrics.
-- Parser failures or unsuccessful profiler executions should be distinguishable from valid completed profiling results.
+```bash
+ruff check .
+pytest
+```
 
-This section describes the intended data responsibilities, not an existing database schema.
+### Frontend
 
-## 8. Development Roadmap
+Run from `frontend/`:
 
-The architecture and core requirements are finalized. The remaining work is to implement and validate the system in stages.
+```bash
+npm ci
+npm run build
+npm run lint
+```
 
-- [x] Finalize the project scope, technology choices, and high-level architecture.
-- [ ] Implement FastAPI endpoints and profiling-session lifecycle management.
-- [ ] Define SQLAlchemy models and MySQL persistence for sessions and profiling results.
-- [ ] Implement isolated profiler-subprocess execution and status handling.
-- [ ] Integrate Python 3.15's Tachyon sampling API (`profiling.sampling`).
-- [ ] Implement and test the project-owned profiler-output parser.
-- [ ] Add stack sample counts and estimated-time aggregation.
-- [ ] Add thread-level metrics and reliable async-task attribution where supported.
-- [ ] Implement diagnostic likely-event-loop-blocker signals.
-- [ ] Produce flame-graph-ready structured profiling data.
-- [ ] Build the dashboard for session lists, statuses, and profiling summaries.
-- [ ] Add automated tests, representative workloads, and measured overhead evaluation.
-- [ ] Document verified setup, usage, and demonstration steps.
+GitHub Actions runs backend and frontend validation. The backend workflow includes Ruff, tests, a real Tachyon CLI capture/parser check, MySQL 8.4 migrations, and a database connectivity check. The frontend workflow runs dependency installation, the TypeScript/Vite production build, and Oxlint.
 
-Roadmap items should only be marked complete after the corresponding behavior exists and has been validated.
+## Repository layout
 
-## 9. Quality and Success Criteria
+```text
+TachyonPulse/
+├── backend/
+│   ├── src/tachyonpulse/
+│   │   ├── api/              # Health and session routes
+│   │   ├── models/           # SQLAlchemy models
+│   │   ├── profiling/        # Tachyon runner and collapsed-stack parser
+│   │   ├── repositories/     # Persistence access
+│   │   └── services/         # Session and profiling orchestration
+│   ├── migrations/           # Alembic migrations
+│   ├── tests/                # Backend tests and fixtures
+│   └── workloads/            # Trusted local profiling workloads
+└── frontend/
+    ├── src/
+    │   ├── components/       # Dashboard and visualization components
+    │   ├── api.ts            # Typed backend API client
+    │   └── profileTransform.ts
+    └── types/                # Frontend API and profiler types
+```
 
-The project will be evaluated on correctness, reliability, interpretability, and transparency.
+## Security note
 
-- **Session correctness:** session creation, status tracking, and terminal outcomes accurately reflect profiling execution.
-- **Process isolation:** profiling runs in the intended separate subprocess, and subprocess failures do not get presented as successful profiles.
-- **Parser reliability:** supported profiler output is parsed consistently, and invalid or incomplete output is handled clearly.
-- **Metric integrity:** sample counts and stack aggregations are internally consistent; estimated time is labelled and interpreted as an estimate.
-- **Attribution integrity:** thread metrics are grouped correctly, and async-task metrics are reported only when attribution is reliable.
-- **Diagnostic restraint:** event-loop blocker signals are presented as indications for investigation, not definitive conclusions.
-- **Visualization readiness:** structured stack data retains the information needed by flame-graph tooling.
-- **Operational transparency:** profiling overhead is evaluated against an unprofiled baseline; no zero-overhead claim is made without evidence.
-- **Usability and maintainability:** the dashboard makes session status understandable, and the code, tests, and documentation support repeatable development.
+The runner accepts only relative Python workload paths that resolve inside the configured workload directory and launches the profiler without a shell. **This path validation is not an operating-system sandbox.** A workload runs with the same OS permissions as the API process. Run only scripts you trust and keep the development API bound to localhost; do not expose this endpoint as a public multi-tenant service.
 
-No benchmark values or performance claims are published until they have been measured and can be reproduced.
+## Roadmap
 
-## 10. Current Repository Status
+1. Verify the complete dashboard-to-API flow locally against MySQL.
+2. Add robust background-job handling for longer profiling sessions.
+3. Investigate compatible Tachyon capture modes for thread-level metrics.
+4. Add async-task attribution only when the profiler provides reliable context.
+5. Develop event-loop diagnostics and reproducible profiled-versus-unprofiled overhead benchmarks.
 
-The architecture and requirements described in this README are finalized at the design level.
-
-At the time this README was updated, the inspected `main` branch contained only `README.md`. The repository did not contain checked-in application code, database models or migrations, parser implementation, dashboard implementation, tests, dependency manifests, setup instructions, benchmark results, or screenshots.
-
-Accordingly:
-
-- The capabilities in this document describe the intended system and its requirements.
-- The selected technology stack records the finalized architectural decisions.
-- Implementation and validation status must be updated as working components are added to the repository.
-- Installation and usage commands, screenshots, and benchmark results are intentionally omitted until they exist and can be verified.
+Only mark a roadmap item complete after its behavior has been implemented and tested.
 
 ---
 
-*TachyonPulse aims to make sampled async and thread execution easier to inspect while keeping measurement limitations explicit.*
+*TachyonPulse turns sampled Python stack data into inspectable profiling sessions while making attribution and measurement limits explicit.*
