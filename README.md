@@ -184,10 +184,30 @@ npm run lint
 
 GitHub Actions runs backend and frontend validation. The backend workflow includes Ruff, tests, a real Tachyon CLI capture/parser check, MySQL 8.4 migrations, and a database connectivity check. The frontend workflow runs dependency installation, the TypeScript/Vite production build, and Oxlint.
 
+## Contributing and pull-request workflow
+
+TachyonPulse is developed across component-focused branches and integrated through pull requests. To keep changes reviewable and make the automated checks useful:
+
+1. Start from the latest `main` branch and create a descriptive working branch for the backend, frontend, or documentation change.
+2. Keep each pull request focused. Describe the behavior changed, any API or schema impact, and the checks you ran.
+3. Run the relevant commands in [Development checks](#development-checks) before opening a pull request. Backend tests require the configured Python environment and a reachable MySQL database.
+4. Open a pull request targeting `main` and review the applicable GitHub Actions results before merging.
+5. Keep local configuration and credentials in `.env`; never add secrets or local environment files to a commit.
+
+### When CI runs
+
+The workflow triggers are intentionally different for the two components:
+
+- **Backend CI:** runs on pushes to branches matching `integration/**`. Pull requests targeting `main` or `integration/**` run the backend checks when `backend/**` or the backend workflow file changes.
+- **Frontend CI:** runs on pushes to `main` and branches matching `integration/**`. Pull requests targeting `main` run the frontend checks when `frontend/**` or the frontend workflow file changes.
+
+Because these pull-request workflows use path filters, a documentation-only change does not trigger either component test workflow by itself. Review the workflow files under `.github/workflows/` for the current trigger configuration.
+
 ## Repository layout
 
 ```text
 TachyonPulse/
+├── .github/workflows/       # Backend and frontend CI workflows
 ├── backend/
 │   ├── src/tachyonpulse/
 │   │   ├── api/              # Health and session routes
