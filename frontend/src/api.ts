@@ -20,6 +20,54 @@ export class ApiError extends Error {
   }
 }
 
+function getApiErrorMessage(payload: unknown, status: number): string {
+  if (typeof payload === 'object' && payload !== null && 'detail' in payload) {
+    const detail = (payload as { detail: unknown }).detail;
+
+    if (typeof detail === 'string' && detail.trim()) {
+      return detail;
+    }
+
+    if (Array.isArray(detail)) {
+      const messages = detail
+        .map((item: unknown): string | null => {
+          if (typeof item !== 'object' || item === null) {
+            return null;
+          }
+
+          const validationError = item as Record<string, unknown>;
+          if (typeof validationError.msg !== 'string') {
+            return null;
+          }
+
+          const location = Array.isArray(validationError.loc)
+            ? validationError.loc
+                .filter(
+                  (part): part is string | number =>
+                    typeof part === 'string' || typeof part === 'number',
+                )
+                .filter((part) => part !== 'body')
+                .join('.')
+            : '';
+
+          return location
+            ? `${location}: ${validationError.msg}`
+            : validationError.msg;
+        })
+        .filter((message): message is string => message !== null);
+
+      if (messages.length > 0) {
+        const visibleMessages = messages.slice(0, 3).join('; ');
+        return messages.length > 3
+          ? `${visibleMessages}; and ${messages.length - 3} more validation errors`
+          : visibleMessages;
+      }
+    }
+  }
+
+  return `API request failed with status ${status}`;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
 
@@ -42,15 +90,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const payload: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const detail =
-      typeof payload === 'object' &&
-      payload !== null &&
-      'detail' in payload &&
-      typeof payload.detail === 'string'
-        ? payload.detail
-        : `API request failed with status ${response.status}`;
-
-    throw new ApiError(detail, response.status);
+    throw new ApiError(getApiErrorMessage(payload, response.status), response.status);
   }
 
   return payload as T;
