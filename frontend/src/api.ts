@@ -118,7 +118,14 @@ async function requestHealth(): Promise<HealthResponse> {
     throw new ApiError('The TachyonPulse API is not healthy.', response.status);
   }
 
-  return (await response.json()) as HealthResponse;
+  try {
+    return (await response.json()) as HealthResponse;
+  } catch {
+    throw new ApiError(
+      'The TachyonPulse API returned an invalid health response.',
+      response.status,
+    );
+  }
 }
 
 export function listProfilingSessions(): Promise<ProfilingSession[]> {
