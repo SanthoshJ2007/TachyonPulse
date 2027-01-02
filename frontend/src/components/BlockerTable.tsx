@@ -1,6 +1,7 @@
 ﻿import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Search } from 'lucide-react';
+import { AlertTriangle, Download, Search } from 'lucide-react';
 import { EventLoopBlocker } from '../types/profiler';
+import { exportBlockersToCsv } from '../utils/exportReport';
 
 interface BlockerTableProps {
   blockers: EventLoopBlocker[];
@@ -16,7 +17,7 @@ export function BlockerTable({ blockers }: BlockerTableProps) {
     return blockers.filter((item) => {
       const matchesSeverity =
         severity === 'ALL' || item.severity === severity;
-      const searchTarget = ${item.coroutineName}  .toLowerCase();
+      const searchTarget = `${item.coroutineName} ${item.file} ${item.reason}`.toLowerCase();
       const matchesQuery = searchTarget.includes(query.trim().toLowerCase());
       return matchesSeverity && matchesQuery;
     });
@@ -48,11 +49,24 @@ export function BlockerTable({ blockers }: BlockerTableProps) {
             <button
               key={level}
               onClick={() => setSeverity(level)}
-              className={px-2.5 py-1 rounded text-xs font-medium border transition cursor-pointer }
+              className={`px-2.5 py-1 rounded text-xs font-medium border transition cursor-pointer ${
+                severity === level
+                  ? 'bg-amber-500/20 border-amber-500 text-amber-200'
+                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+              }`}
             >
               {level}
             </button>
           ))}
+
+          <button
+            onClick={() => exportBlockersToCsv(filteredBlockers)}
+            disabled={filteredBlockers.length === 0}
+            className="px-2.5 py-1 rounded text-xs font-medium border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
         </div>
       </div>
 
@@ -88,7 +102,11 @@ export function BlockerTable({ blockers }: BlockerTableProps) {
                   </td>
                   <td className="py-2.5 px-3">
                     <span
-                      className={px-2 py-0.5 rounded-full text-[11px] font-medium }
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                        blocker.severity === 'CRITICAL'
+                          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                          : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                      }`}
                     >
                       {blocker.severity}
                     </span>
